@@ -12,7 +12,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val appContainer = (application as PocketForgeApplication).container
         setContent {
-            PocketForgeApp(viewModelFactory = appContainer.viewModelFactory)
+            PocketForgeApp(appContainer = appContainer)
         }
     }
 }

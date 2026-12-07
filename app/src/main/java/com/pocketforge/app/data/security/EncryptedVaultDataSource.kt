@@ -6,9 +6,15 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.pocketforge.app.domain.model.AiProvider
 import com.pocketforge.app.domain.model.ProviderConfigState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 data class VaultHealth(
     val isHardwareEncrypted: Boolean,
@@ -18,39 +24,60 @@ data class VaultHealth(
 @Suppress("DEPRECATION")
 class EncryptedVaultDataSource(context: Context) {
 
+    private val appContext = context.applicationContext
     private val prefsName = "pocketforge_encrypted_vault_v1"
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val cache = ConcurrentHashMap<String, String>()
+    private val prefsDeferred = CompletableDeferred<SharedPreferences>()
 
     private val _vaultHealth = MutableStateFlow(
         VaultHealth(
             isHardwareEncrypted = true,
-            statusMessage = "Android Keystore AES-256-GCM active"
+            statusMessage = "Initializing Android Keystore AES-256-GCM..."
         )
     )
     val vaultHealth: StateFlow<VaultHealth> = _vaultHealth.asStateFlow()
 
-    private val prefs: SharedPreferences = createEncryptedPrefs(context.applicationContext)
-
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
-    private fun createEncryptedPrefs(appContext: Context): SharedPreferences {
+    init {
+        ioScope.launch {
+            val loadedPrefs = createEncryptedPrefs(appContext)
+            // Populate non-blocking memory cache off the Main Thread
+            runCatching {
+                loadedPrefs.all.forEach { (k, v) ->
+                    if (v is String) cache[k] = v
+                }
+            }
+            prefsDeferred.complete(loadedPrefs)
+            bumpRevision()
+        }
+    }
+
+    private fun createEncryptedPrefs(context: Context): SharedPreferences {
         return try {
-            val masterKey = MasterKey.Builder(appContext)
+            val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()
 
-            EncryptedSharedPreferences.create(
-                appContext,
+            val encrypted = EncryptedSharedPreferences.create(
+                context,
                 prefsName,
                 masterKey,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
+            _vaultHealth.value = VaultHealth(
+                isHardwareEncrypted = true,
+                statusMessage = "Android Keystore AES-256-GCM active"
+            )
+            encrypted
         } catch (primaryError: Exception) {
-            // Attempt clean recreation if Keystore entry was invalidated by OS reset/backup
             try {
-                appContext.deleteSharedPreferences(prefsName)
-                val masterKey = MasterKey.Builder(appContext)
+                context.deleteSharedPreferences(prefsName)
+                val masterKey = MasterKey.Builder(context)
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                     .build()
                 _vaultHealth.value = VaultHealth(
@@ -58,7 +85,7 @@ class EncryptedVaultDataSource(context: Context) {
                     statusMessage = "Vault key rotated after Keystore recovery (${primaryError.javaClass.simpleName})"
                 )
                 EncryptedSharedPreferences.create(
-                    appContext,
+                    context,
                     prefsName,
                     masterKey,
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
@@ -67,43 +94,61 @@ class EncryptedVaultDataSource(context: Context) {
             } catch (fallbackError: Exception) {
                 _vaultHealth.value = VaultHealth(
                     isHardwareEncrypted = false,
-                    statusMessage = "Keystore unavailable (${fallbackError.javaClass.simpleName}); check device lock screen."
+                    statusMessage = "Keystore unavailable (${fallbackError.javaClass.simpleName}); using private fallback."
                 )
-                appContext.getSharedPreferences("${prefsName}_fallback", Context.MODE_PRIVATE)
+                context.getSharedPreferences("${prefsName}_fallback", Context.MODE_PRIVATE)
             }
         }
     }
 
+    suspend fun awaitInitialized() {
+        prefsDeferred.await()
+    }
+
     fun getApiKey(provider: AiProvider): String =
-        prefs.getString(apiKeyPref(provider), "").orEmpty()
+        cache[apiKeyPref(provider)].orEmpty()
 
     fun setApiKey(provider: AiProvider, key: String) {
+        val prefKey = apiKeyPref(provider)
         val trimmed = key.trim()
-        prefs.edit().apply {
-            if (trimmed.isEmpty()) remove(apiKeyPref(provider)) else putString(apiKeyPref(provider), trimmed)
-        }.apply()
+        if (trimmed.isEmpty()) cache.remove(prefKey) else cache[prefKey] = trimmed
         bumpRevision()
+        ioScope.launch {
+            val prefs = prefsDeferred.await()
+            prefs.edit().apply {
+                if (trimmed.isEmpty()) remove(prefKey) else putString(prefKey, trimmed)
+            }.apply()
+        }
     }
 
     fun getCustomBaseUrl(provider: AiProvider): String =
-        prefs.getString(baseUrlPref(provider), "").orEmpty()
+        cache[baseUrlPref(provider)].orEmpty()
 
     fun setCustomBaseUrl(provider: AiProvider, baseUrl: String) {
+        val prefKey = baseUrlPref(provider)
         val trimmed = baseUrl.trim()
-        prefs.edit().apply {
-            if (trimmed.isEmpty()) remove(baseUrlPref(provider)) else putString(baseUrlPref(provider), trimmed)
-        }.apply()
+        if (trimmed.isEmpty()) cache.remove(prefKey) else cache[prefKey] = trimmed
         bumpRevision()
+        ioScope.launch {
+            val prefs = prefsDeferred.await()
+            prefs.edit().apply {
+                if (trimmed.isEmpty()) remove(prefKey) else putString(prefKey, trimmed)
+            }.apply()
+        }
     }
 
-    fun getGitHubPat(): String = prefs.getString(KEY_GITHUB_PAT, "").orEmpty()
+    fun getGitHubPat(): String = cache[KEY_GITHUB_PAT].orEmpty()
 
     fun setGitHubPat(token: String) {
         val trimmed = token.trim()
-        prefs.edit().apply {
-            if (trimmed.isEmpty()) remove(KEY_GITHUB_PAT) else putString(KEY_GITHUB_PAT, trimmed)
-        }.apply()
+        if (trimmed.isEmpty()) cache.remove(KEY_GITHUB_PAT) else cache[KEY_GITHUB_PAT] = trimmed
         bumpRevision()
+        ioScope.launch {
+            val prefs = prefsDeferred.await()
+            prefs.edit().apply {
+                if (trimmed.isEmpty()) remove(KEY_GITHUB_PAT) else putString(KEY_GITHUB_PAT, trimmed)
+            }.apply()
+        }
     }
 
     fun getProviderConfig(provider: AiProvider): ProviderConfigState {
@@ -125,8 +170,11 @@ class EncryptedVaultDataSource(context: Context) {
     }
 
     fun clearAllSecrets() {
-        prefs.edit().clear().apply()
+        cache.clear()
         bumpRevision()
+        ioScope.launch {
+            prefsDeferred.await().edit().clear().apply()
+        }
     }
 
     private fun bumpRevision() {

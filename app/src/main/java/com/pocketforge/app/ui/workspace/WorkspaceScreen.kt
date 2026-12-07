@@ -2,10 +2,13 @@ package com.pocketforge.app.ui.workspace
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,26 +18,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Difference
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -71,32 +68,39 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketforge.app.R
 import com.pocketforge.app.domain.model.ChatMessage
 import com.pocketforge.app.domain.model.ChatRole
 import com.pocketforge.app.domain.model.ParsedCodeBlock
+import com.pocketforge.app.domain.model.ParsedDiffFile
 import com.pocketforge.app.domain.model.SkillCategory
 import com.pocketforge.app.domain.model.TaskProfileKind
 import com.pocketforge.app.domain.parser.DiffAndCodeParser
 import com.pocketforge.app.ui.components.BudgetAlertBanner
 import com.pocketforge.app.ui.components.DismissibleBanner
-import com.pocketforge.app.ui.components.EmptyStateCard
 import com.pocketforge.app.ui.components.StatusPill
 import com.pocketforge.app.ui.components.copyTextToClipboard
 import com.pocketforge.app.ui.theme.LocalForgeColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkspaceScreen(
-    uiState: WorkspaceUiState,
     viewModel: WorkspaceViewModel,
     onNavigateToDiffs: () -> Unit,
     onNavigateToVault: () -> Unit,
     onNavigateToGitHub: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val composerText by viewModel.composerTextFlow.collectAsStateWithLifecycle()
+
     val context = LocalContext.current
     val listState = rememberLazyListState()
     var showSessionMenu by remember { mutableStateOf(false) }
@@ -106,15 +110,16 @@ fun WorkspaceScreen(
 
     val displayedMessages = remember(uiState.messages, uiState.streamingMessage) {
         if (uiState.streamingMessage != null) {
-            uiState.messages + uiState.streamingMessage
+            uiState.messages + uiState.streamingMessage!!
         } else {
             uiState.messages
         }
     }
 
-    LaunchedEffect(displayedMessages.size, uiState.streamingMessage?.content?.length) {
+    // Only scroll smoothly when a new message is added (avoids 60Hz animation churn during SSE streaming)
+    LaunchedEffect(displayedMessages.size) {
         if (displayedMessages.isNotEmpty()) {
-            listState.animateScrollToItem(displayedMessages.lastIndex)
+            listState.scrollToItem(displayedMessages.lastIndex)
         }
     }
 
@@ -124,7 +129,7 @@ fun WorkspaceScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Top workspace controls: Session + Model Profile + Repo Context
+        // Compact Top Controls: Session + Model Profile + Repo Context
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -135,22 +140,24 @@ fun WorkspaceScreen(
             Box {
                 OutlinedButton(
                     onClick = { showSessionMenu = true },
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = uiState.activeSession?.title ?: "Session",
+                        text = uiState.activeSession?.title ?: "Chat",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelMedium
                     )
-                    Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 DropdownMenu(
                     expanded = showSessionMenu,
                     onDismissRequest = { showSessionMenu = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("+ New Coding Session") },
+                        text = { Text("New Chat Session") },
                         leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                         onClick = {
                             showSessionMenu = false
@@ -179,7 +186,7 @@ fun WorkspaceScreen(
                                         },
                                         modifier = Modifier.size(24.dp)
                                     ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", modifier = Modifier.size(16.dp))
                                     }
                                 }
                             },
@@ -208,26 +215,29 @@ fun WorkspaceScreen(
 
                 FilledTonalButton(
                     onClick = { showProfileMenu = true },
+                    shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Icon(
-                        imageVector = if (activeProfile?.kind == TaskProfileKind.REASONING) {
-                            Icons.Rounded.Psychology
-                        } else {
-                            Icons.Rounded.Bolt
-                        },
+                        painter = painterResource(
+                            if (activeProfile?.kind == TaskProfileKind.REASONING) {
+                                R.drawable.ic_brain
+                            } else {
+                                R.drawable.ic_bolt
+                            }
+                        ),
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = activeProfile?.name ?: "Select Profile",
+                        text = activeProfile?.name ?: "Model",
                         style = MaterialTheme.typography.labelMedium
                     )
                     if (!hasKey && activeProfile != null) {
                         Spacer(Modifier.width(6.dp))
                         StatusPill(
-                            text = "No Key",
+                            text = "Add Key",
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -245,7 +255,7 @@ fun WorkspaceScreen(
                                     Text("${profile.name} (${profile.kind.label})", fontWeight = FontWeight.SemiBold)
                                     Text(
                                         text = "${profile.provider.displayName} • ${profile.modelId}" +
-                                            if (configured) "" else " • Missing Key",
+                                            if (configured) "" else " • Needs API Key",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (configured) {
                                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -263,7 +273,7 @@ fun WorkspaceScreen(
                     }
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("Manage Keys & Profiles in Vault") },
+                        text = { Text("Manage Keys & Models in Vault") },
                         onClick = {
                             showProfileMenu = false
                             onNavigateToVault()
@@ -274,25 +284,24 @@ fun WorkspaceScreen(
 
             AssistChip(
                 onClick = onNavigateToGitHub,
+                shape = RoundedCornerShape(12.dp),
                 label = {
                     val repo = uiState.activeRepo
                     val label = if (repo != null) {
                         "${repo.name}@${uiState.activeBranch ?: repo.defaultBranch}" +
-                            if (uiState.stagedChangesCount > 0) " (${uiState.stagedChangesCount} staged)" else ""
+                            if (uiState.stagedChangesCount > 0) " (${uiState.stagedChangesCount})" else ""
                     } else {
-                        "Connect GitHub Repo"
+                        "Connect GitHub"
                     }
                     Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             )
         }
 
-        // Budget warning / hard-stop banner
         uiState.budgetStatus?.let { budget ->
             BudgetAlertBanner(budgetStatus = budget, onOpenVault = onNavigateToVault)
         }
 
-        // Feedback banner
         uiState.statusBanner?.let { banner ->
             DismissibleBanner(
                 message = banner,
@@ -310,13 +319,19 @@ fun WorkspaceScreen(
         ) {
             AssistChip(
                 onClick = { showTemplateDialog = true },
-                label = { Text("Insert Template") }
+                label = { Text("Templates") }
             )
             if (uiState.activeFile != null) {
                 AssistChip(
                     onClick = viewModel::attachActiveFileContext,
-                    leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(uiState.activeFile.path.substringAfterLast('/')) }
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_attach),
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    label = { Text(uiState.activeFile!!.path.substringAfterLast('/')) }
                 )
             }
             val sessionSkillIds = uiState.activeSession?.activeSkillIds?.toSet().orEmpty()
@@ -332,37 +347,33 @@ fun WorkspaceScreen(
                 }
         }
 
-        // Conversation Messages
+        // Conversation or Friendly Welcome State
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
             if (displayedMessages.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = "Ready to Code in PocketForge",
-                    subtitle = "Switch between Fast Edit and Deep Reasoning profiles, attach a GitHub file, or send a prompt with Ctrl+Enter. Unified diffs and code blocks will appear in-line and in the Diff Viewer.",
-                    action = {
-                        if (uiState.providerConfigs.none { it.hasApiKey }) {
-                            Button(onClick = onNavigateToVault) {
-                                Text("Add API Keys in Vault")
-                            }
-                        }
-                    }
+                WelcomeWorkspacePane(
+                    hasAnyApiKey = uiState.providerConfigs.any { it.hasApiKey },
+                    hasGitHubRepo = uiState.activeRepo != null,
+                    activeFileName = uiState.activeFile?.path?.substringAfterLast('/'),
+                    onOpenVault = onNavigateToVault,
+                    onOpenGitHub = onNavigateToGitHub,
+                    onPickStarterPrompt = viewModel::updateComposerText
                 )
             } else {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
                     items(displayedMessages, key = { it.id }) { message ->
                         ChatMessageCard(
                             message = message,
                             onCopyAll = {
-                                copyTextToClipboard(context, "AI Message", message.content)
+                                copyTextToClipboard(context, "Pocket Claude Message", message.content)
                             },
                             onOpenInDiffViewer = {
                                 viewModel.openMessageArtifactsInViewer(message, onNavigateToDiffs)
@@ -384,19 +395,18 @@ fun WorkspaceScreen(
             }
         }
 
-        // Streaming indicator
         if (uiState.isSending) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        // Composer
+        // Isolated Composer (typing only recomposes this small Row)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedTextField(
-                value = uiState.composerText,
+                value = composerText,
                 onValueChange = viewModel::updateComposerText,
                 modifier = Modifier
                     .weight(1f)
@@ -411,9 +421,9 @@ fun WorkspaceScreen(
                             false
                         }
                     },
-                placeholder = { Text("Ask for a diff, refactor, or review... (Ctrl+Enter to send)") },
+                placeholder = { Text("Message Pocket Claude...") },
                 maxLines = 5,
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(18.dp)
             )
 
             if (uiState.isSending) {
@@ -424,13 +434,17 @@ fun WorkspaceScreen(
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     )
                 ) {
-                    Icon(Icons.Rounded.Stop, contentDescription = "Stop streaming")
+                    Icon(
+                        painter = painterResource(R.drawable.ic_stop),
+                        contentDescription = "Stop streaming",
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             } else {
                 val isBlocked = uiState.budgetStatus?.isBlocked == true
                 FilledIconButton(
                     onClick = viewModel::sendPrompt,
-                    enabled = uiState.composerText.isNotBlank() && !isBlocked
+                    enabled = composerText.isNotBlank() && !isBlocked
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send prompt")
                 }
@@ -454,7 +468,7 @@ fun WorkspaceScreen(
                                     viewModel.injectTemplateIntoComposer(skill)
                                     showTemplateDialog = false
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
@@ -484,7 +498,7 @@ fun WorkspaceScreen(
         }
         AlertDialog(
             onDismissRequest = { pendingCodeApply = null },
-            title = { Text("Stage Code Block to Path") },
+            title = { Text("Stage Code Block") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -516,19 +530,128 @@ fun WorkspaceScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WelcomeWorkspacePane(
+    hasAnyApiKey: Boolean,
+    hasGitHubRepo: Boolean,
+    activeFileName: String?,
+    onOpenVault: () -> Unit,
+    onOpenGitHub: () -> Unit,
+    onPickStarterPrompt: (String) -> Unit
+) {
+    val forgeColors = LocalForgeColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Spacer(Modifier.height(6.dp))
+        Image(
+            painter = painterResource(R.drawable.ic_brand_mark),
+            contentDescription = "Pocket Claude Logo",
+            modifier = Modifier.size(54.dp)
+        )
+        Text(
+            text = "Pocket Claude",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Code with Claude, OpenAI, DeepSeek, or OpenRouter—review diffs and ship GitHub PRs right from your phone.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        if (!hasAnyApiKey) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, forgeColors.subtleBorder)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Quick Setup (2 Steps)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "1. Add an encrypted API key for Anthropic, OpenAI, DeepSeek, or OpenRouter in Vault.\n2. Optionally connect a GitHub PAT to browse files, apply diffs, and run cloud APK builds.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onOpenVault, modifier = Modifier.weight(1f)) {
+                            Text("Open Vault")
+                        }
+                        OutlinedButton(onClick = onOpenGitHub, modifier = Modifier.weight(1f)) {
+                            Text("Connect GitHub")
+                        }
+                    }
+                }
+            }
+        } else {
+            val starters = listOf(
+                "Explain file" to (if (activeFileName != null) "Explain how `$activeFileName` works and suggest improvements." else "Explain how to structure a clean Kotlin MVVM repository."),
+                "Unified diff" to "Propose minimal changes as a unified ```diff patch.",
+                "Bug & security audit" to "Review this code for subtle bugs, race conditions, and security issues.",
+                "Write unit tests" to "Write thorough JUnit unit tests covering edge cases."
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                starters.forEach { (title, prompt) ->
+                    Surface(
+                        onClick = { onPickStarterPrompt(prompt) },
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, forgeColors.subtleBorder),
+                        modifier = Modifier.widthIn(min = 150.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = prompt,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!hasGitHubRepo) {
+                OutlinedButton(onClick = onOpenGitHub) {
+                    Text("Link a GitHub Repository (Optional)")
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ChatMessageCard(
     message: ChatMessage,
     onCopyAll: () -> Unit,
     onOpenInDiffViewer: () -> Unit,
-    onApplyDiff: (com.pocketforge.app.domain.model.ParsedDiffFile) -> Unit,
+    onApplyDiff: (ParsedDiffFile) -> Unit,
     onRequestStageCodeBlock: (ParsedCodeBlock) -> Unit
 ) {
     val isUser = message.role == ChatRole.USER
     val forgeColors = LocalForgeColors.current
     var showReasoning by remember(message.id) { mutableStateOf(false) }
 
-    val artifacts = remember(message.id, message.content, message.isStreaming) {
+    val artifacts = remember(message.id, message.isStreaming) {
         if (!isUser && !message.isStreaming) {
             DiffAndCodeParser.parseMarkdownResponse(message.content, message.id.take(6))
         } else {
@@ -536,23 +659,43 @@ private fun ChatMessageCard(
         }
     }
 
-    val containerColor = when {
-        message.isError -> MaterialTheme.colorScheme.errorContainer
-        isUser -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.surface
+    if (isUser) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Surface(
+                modifier = Modifier.widthIn(max = 340.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)
+            ) {
+                Text(
+                    text = message.content,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+        }
+        return
+    }
+
+    val containerColor = if (message.isError) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.surface
     }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = containerColor,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, forgeColors.subtleBorder)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Header row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -563,13 +706,13 @@ private fun ChatMessageCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isUser) "You" else (message.provider?.displayName ?: "Assistant"),
+                        text = message.provider?.displayName ?: "Pocket Claude",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                        color = MaterialTheme.colorScheme.secondary
                     )
                     val modelId = message.modelId
-                    if (!isUser && !modelId.isNullOrBlank()) {
+                    if (!modelId.isNullOrBlank()) {
                         StatusPill(
                             text = modelId,
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -586,27 +729,30 @@ private fun ChatMessageCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!isUser && (message.inputTokens > 0 || message.outputTokens > 0)) {
+                    if (message.inputTokens > 0 || message.outputTokens > 0) {
                         val estMark = if (message.isUsageEstimated) "~" else ""
                         Text(
-                            text = "$estMark${message.inputTokens}/${message.outputTokens} tok • $${"%.4f".format(message.costUsd)}",
+                            text = "$estMark${message.inputTokens}/${message.outputTokens} • $${"%.4f".format(message.costUsd)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(onClick = onCopyAll, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy message", modifier = Modifier.size(15.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_copy),
+                            contentDescription = "Copy message",
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
             }
 
-            // Collapsible Reasoning block
             val reasoningText = message.reasoningContent
             if (!reasoningText.isNullOrBlank()) {
                 Surface(
                     onClick = { showReasoning = !showReasoning },
                     color = forgeColors.codeElevated,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, forgeColors.subtleBorder)
                 ) {
                     Column(modifier = Modifier.padding(8.dp)) {
@@ -617,20 +763,20 @@ private fun ChatMessageCard(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Rounded.Psychology,
+                                    painter = painterResource(R.drawable.ic_brain),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "Reasoning Trace (${reasoningText.length} chars)",
+                                    text = "Reasoning (${reasoningText.length} chars)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.tertiary
                                 )
                             }
                             Icon(
-                                if (showReasoning) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                imageVector = if (showReasoning) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -648,14 +794,12 @@ private fun ChatMessageCard(
                 }
             }
 
-            // Message text
             Text(
                 text = message.content.ifBlank { if (message.isStreaming) "..." else "" },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (message.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
             )
 
-            // Parsed Diff & Code Action Strip
             if (artifacts != null && !artifacts.isEmpty) {
                 HorizontalDivider(color = forgeColors.subtleBorder)
                 Row(
@@ -669,7 +813,11 @@ private fun ChatMessageCard(
                         onClick = onOpenInDiffViewer,
                         contentPadding = ButtonDefaults.ButtonWithIconContentPadding
                     ) {
-                        Icon(Icons.Rounded.Difference, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_diff),
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             "Inspect (${artifacts.diffs.size} diff, ${artifacts.codeBlocks.size} code)",
@@ -696,7 +844,11 @@ private fun ChatMessageCard(
                             onClick = { onRequestStageCodeBlock(block) },
                             contentPadding = ButtonDefaults.ButtonWithIconContentPadding
                         ) {
-                            Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(
+                                painter = painterResource(R.drawable.ic_code),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 "Stage ${block.filePathHint?.substringAfterLast('/') ?: block.language}",

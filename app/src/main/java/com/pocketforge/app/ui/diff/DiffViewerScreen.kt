@@ -25,11 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.WrapText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,12 +54,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketforge.app.R
 import com.pocketforge.app.domain.model.DiffViewMode
 import com.pocketforge.app.domain.model.FileChangeStatus
 import com.pocketforge.app.domain.model.ParsedCodeBlock
+import com.pocketforge.app.domain.model.ParsedDiffFile
 import com.pocketforge.app.ui.components.DismissibleBanner
 import com.pocketforge.app.ui.components.EmptyStateCard
 import com.pocketforge.app.ui.components.SideBySideDiffCanvas
@@ -76,11 +76,11 @@ import com.pocketforge.app.ui.theme.LocalForgeColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiffViewerScreen(
-    uiState: DiffViewerUiState,
     viewModel: DiffViewerViewModel,
     searchFocusRequester: FocusRequester,
     modifier: Modifier = Modifier
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val forgeColors = LocalForgeColors.current
     var showPasteDialog by remember { mutableStateOf(false) }
@@ -91,14 +91,13 @@ fun DiffViewerScreen(
     val selectedDiff = uiState.filteredDiffs.getOrNull(uiState.selectedDiffIndex)
     val selectedCode = uiState.filteredCodeBlocks.getOrNull(uiState.selectedCodeIndex)
 
-    // Scroll to focused hunk when user navigates hunks with buttons or shortcuts
     LaunchedEffect(selectedDiff?.id, uiState.focusedHunkIndex) {
-        if (selectedDiff != null && selectedDiff.hunks.isNotEmpty()) {
+        if (selectedDiff != null && selectedDiff.hunks.isNotEmpty() && uiState.focusedHunkIndex > 0) {
             var lineOffset = 0
             for (i in 0 until uiState.focusedHunkIndex.coerceAtMost(selectedDiff.hunks.lastIndex)) {
                 lineOffset += selectedDiff.hunks[i].lines.size
             }
-            diffListState.animateScrollToItem(lineOffset.coerceAtLeast(0))
+            diffListState.scrollToItem(lineOffset.coerceAtLeast(0))
         }
     }
 
@@ -108,7 +107,6 @@ fun DiffViewerScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Header strip
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -140,9 +138,13 @@ fun DiffViewerScreen(
                     onClick = { showPasteDialog = true },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_paste),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
                     Spacer(Modifier.width(4.dp))
-                    Text("Parse Snippet", style = MaterialTheme.typography.labelSmall)
+                    Text("Paste", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -151,7 +153,6 @@ fun DiffViewerScreen(
             DismissibleBanner(message = msg, onDismiss = viewModel::dismissFeedback)
         }
 
-        // Filter & Search bar (Ctrl+F / Ctrl+K focusable)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -164,7 +165,8 @@ fun DiffViewerScreen(
                     .weight(1f)
                     .focusRequester(searchFocusRequester),
                 singleLine = true,
-                placeholder = { Text("Filter files or search diff (Ctrl+F)...") },
+                shape = RoundedCornerShape(14.dp),
+                placeholder = { Text("Filter files or search...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (uiState.searchQuery.isNotEmpty()) {
@@ -177,12 +179,17 @@ fun DiffViewerScreen(
             FilterChip(
                 selected = uiState.softWrap,
                 onClick = viewModel::toggleSoftWrap,
-                leadingIcon = { Icon(Icons.Rounded.WrapText, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_wrap),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
                 label = { Text("Wrap") }
             )
         }
 
-        // View Mode + Status Filter + Hunk navigation
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -220,13 +227,17 @@ fun DiffViewerScreen(
             }
         }
 
-        // Main Viewer Body (Adaptive Split Pane on tablets/DeX vs Stacked on phones)
         if (uiState.viewMode == DiffViewMode.CODE_BLOCKS) {
             if (uiState.filteredCodeBlocks.isEmpty()) {
                 EmptyStateCard(
-                    icon = Icons.Rounded.Difference,
+                    iconRes = R.drawable.ic_code,
                     title = "No Code Blocks Loaded",
-                    subtitle = "Send a coding prompt in Workspace, open a file in GitHub Bridge, or tap 'Parse Snippet' above."
+                    subtitle = "Send a coding prompt in Chat, open a file in GitHub, or tap 'Paste' to inspect syntax-highlighted code.",
+                    action = {
+                        OutlinedButton(onClick = { showPasteDialog = true }) {
+                            Text("Paste Code or Diff")
+                        }
+                    }
                 )
             } else {
                 Row(
@@ -239,9 +250,7 @@ fun DiffViewerScreen(
                         FilterChip(
                             selected = idx == uiState.selectedCodeIndex,
                             onClick = { viewModel.selectCodeBlock(idx) },
-                            label = {
-                                Text(block.filePathHint ?: "${block.language} #${idx + 1}")
-                            }
+                            label = { Text(block.filePathHint ?: "${block.language} #${idx + 1}") }
                         )
                     }
                 }
@@ -250,9 +259,7 @@ fun DiffViewerScreen(
                     SyntaxHighlightedCodeCanvas(
                         codeBlock = block,
                         softWrap = uiState.softWrap,
-                        onCopy = {
-                            copyTextToClipboard(context, "Code Block", block.code)
-                        },
+                        onCopy = { copyTextToClipboard(context, "Code Block", block.code) },
                         onApply = {
                             val hint = block.filePathHint
                             if (!hint.isNullOrBlank()) {
@@ -268,9 +275,14 @@ fun DiffViewerScreen(
         } else {
             if (uiState.filteredDiffs.isEmpty()) {
                 EmptyStateCard(
-                    icon = Icons.Rounded.Difference,
+                    iconRes = R.drawable.ic_diff,
                     title = "No Unified Diffs Loaded",
-                    subtitle = "AI unified diffs, GitHub PR diffs, and Staged Changes appear here. Switch to 'Code' above for plain code blocks or paste a diff."
+                    subtitle = "AI unified diffs, GitHub PR diffs, and Staged Changes appear here. Switch to 'Code' above or paste a snippet.",
+                    action = {
+                        OutlinedButton(onClick = { showPasteDialog = true }) {
+                            Text("Paste Diff Snippet")
+                        }
+                    }
                 )
             } else {
                 BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -281,7 +293,6 @@ fun DiffViewerScreen(
                             modifier = Modifier.fillMaxSize(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // Left file tree pane
                             Surface(
                                 modifier = Modifier
                                     .width(240.dp)
@@ -294,7 +305,7 @@ fun DiffViewerScreen(
                                     contentPadding = PaddingValues(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    itemsIndexed(uiState.filteredDiffs) { idx, diff ->
+                                    itemsIndexed(uiState.filteredDiffs, key = { _, d -> d.id }) { idx, diff ->
                                         val selected = idx == uiState.selectedDiffIndex
                                         Surface(
                                             modifier = Modifier
@@ -326,7 +337,6 @@ fun DiffViewerScreen(
                                 }
                             }
 
-                            // Right diff canvas
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -362,7 +372,6 @@ fun DiffViewerScreen(
                             }
                         }
                     } else {
-                        // Mobile portrait / compact layout
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -481,7 +490,7 @@ fun DiffViewerScreen(
 
 @Composable
 private fun DiffFileActionHeader(
-    diff: com.pocketforge.app.domain.model.ParsedDiffFile,
+    diff: ParsedDiffFile,
     focusedHunk: Int,
     onPrevHunk: () -> Unit,
     onNextHunk: () -> Unit,
@@ -492,7 +501,7 @@ private fun DiffFileActionHeader(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, forgeColors.subtleBorder)
     ) {
         Row(
@@ -534,7 +543,11 @@ private fun DiffFileActionHeader(
                     }
                 }
                 IconButton(onClick = onCopyPatch, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy patch", modifier = Modifier.size(16.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_copy),
+                        contentDescription = "Copy patch",
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
                 Spacer(Modifier.width(4.dp))
                 FilledTonalButton(

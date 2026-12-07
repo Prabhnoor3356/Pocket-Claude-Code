@@ -1,6 +1,7 @@
 package com.pocketforge.app.ui.navigation
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,11 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.Difference
-import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -51,11 +47,14 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.pocketforge.app.R
+import com.pocketforge.app.data.local.ThemePreference
+import com.pocketforge.app.di.AppContainer
 import com.pocketforge.app.ui.components.ShortcutsCheatSheetDialog
 import com.pocketforge.app.ui.components.StatusPill
 import com.pocketforge.app.ui.diff.DiffViewerScreen
@@ -73,31 +72,27 @@ import com.pocketforge.app.ui.workspace.WorkspaceViewModel
 
 enum class ForgeTab(
     val label: String,
-    val icon: ImageVector
+    @DrawableRes val iconRes: Int? = null,
+    val iconVector: ImageVector? = null
 ) {
-    WORKSPACE("Workspace", Icons.Rounded.AutoAwesome),
-    DIFFS("Diffs", Icons.Rounded.Difference),
-    SKILLS("Skills", Icons.Rounded.Bookmarks),
-    GITHUB("GitHub", Icons.Rounded.Hub),
-    VAULT("Vault", Icons.Rounded.Lock)
+    WORKSPACE("Chat", iconRes = R.drawable.ic_sparkles),
+    DIFFS("Diffs", iconRes = R.drawable.ic_diff),
+    SKILLS("Skills", iconRes = R.drawable.ic_bookmarks),
+    GITHUB("GitHub", iconRes = R.drawable.ic_branch),
+    VAULT("Vault", iconVector = Icons.Rounded.Lock)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PocketForgeApp(
-    viewModelFactory: ViewModelProvider.Factory
+    appContainer: AppContainer
 ) {
-    val workspaceViewModel: WorkspaceViewModel = viewModel(factory = viewModelFactory)
-    val diffViewModel: DiffViewerViewModel = viewModel(factory = viewModelFactory)
-    val skillsViewModel: SkillsViewModel = viewModel(factory = viewModelFactory)
-    val gitHubViewModel: GitHubBridgeViewModel = viewModel(factory = viewModelFactory)
-    val vaultViewModel: VaultViewModel = viewModel(factory = viewModelFactory)
-
-    val workspaceState by workspaceViewModel.uiState.collectAsStateWithLifecycle()
-    val diffState by diffViewModel.uiState.collectAsStateWithLifecycle()
-    val skillsState by skillsViewModel.uiState.collectAsStateWithLifecycle()
-    val gitHubState by gitHubViewModel.uiState.collectAsStateWithLifecycle()
-    val vaultState by vaultViewModel.uiState.collectAsStateWithLifecycle()
+    val themePreference by appContainer.preferencesDataStore.themePreference
+        .collectAsStateWithLifecycle(initialValue = ThemePreference.DARK)
+    val stagedChanges by appContainer.workspaceStagingRepository.stagedChanges
+        .collectAsStateWithLifecycle()
+    val inspectorDiffs by appContainer.workspaceStagingRepository.inspectorDiffs
+        .collectAsStateWithLifecycle()
 
     var currentTab by remember { mutableStateOf(ForgeTab.WORKSPACE) }
     var showShortcutsDialog by remember { mutableStateOf(false) }
@@ -106,7 +101,10 @@ fun PocketForgeApp(
     val skillsSearchFocus = remember { FocusRequester() }
     val githubSearchFocus = remember { FocusRequester() }
 
-    PocketForgeTheme(themePreference = vaultState.themePreference) {
+    // Lazily scoped ViewModels; UI state is collected ONLY inside the active screen
+    val viewModelFactory = appContainer.viewModelFactory
+
+    PocketForgeTheme(themePreference = themePreference) {
         val forgeColors = LocalForgeColors.current
 
         BoxWithConstraints(
@@ -136,43 +134,28 @@ fun PocketForgeApp(
                                 ForgeTab.DIFFS -> runCatching { diffSearchFocus.requestFocus() }
                                 ForgeTab.SKILLS -> runCatching { skillsSearchFocus.requestFocus() }
                                 ForgeTab.GITHUB -> runCatching { githubSearchFocus.requestFocus() }
-                                else -> {
-                                    currentTab = ForgeTab.DIFFS
-                                }
+                                else -> currentTab = ForgeTab.DIFFS
                             }
                             true
                         }
                         cmd && keyEvent.key == Key.D -> {
                             currentTab = ForgeTab.DIFFS
-                            diffViewModel.toggleUnifiedVsSideBySide()
                             true
                         }
                         cmd && keyEvent.key == Key.Tab -> {
-                            if (currentTab == ForgeTab.DIFFS) {
-                                diffViewModel.cycleSelectedItem(if (keyEvent.isShiftPressed) -1 else 1)
-                            } else {
-                                val tabs = ForgeTab.entries
-                                val delta = if (keyEvent.isShiftPressed) -1 else 1
-                                currentTab = tabs[((currentTab.ordinal + delta) % tabs.size + tabs.size) % tabs.size]
-                            }
+                            val tabs = ForgeTab.entries
+                            val delta = if (keyEvent.isShiftPressed) -1 else 1
+                            currentTab = tabs[((currentTab.ordinal + delta) % tabs.size + tabs.size) % tabs.size]
                             true
                         }
                         keyEvent.isAltPressed && keyEvent.key == Key.DirectionLeft -> {
-                            if (currentTab == ForgeTab.DIFFS) {
-                                diffViewModel.jumpHunk(-1)
-                            } else {
-                                val tabs = ForgeTab.entries
-                                currentTab = tabs[(currentTab.ordinal - 1 + tabs.size) % tabs.size]
-                            }
+                            val tabs = ForgeTab.entries
+                            currentTab = tabs[(currentTab.ordinal - 1 + tabs.size) % tabs.size]
                             true
                         }
                         keyEvent.isAltPressed && keyEvent.key == Key.DirectionRight -> {
-                            if (currentTab == ForgeTab.DIFFS) {
-                                diffViewModel.jumpHunk(1)
-                            } else {
-                                val tabs = ForgeTab.entries
-                                currentTab = tabs[(currentTab.ordinal + 1) % tabs.size]
-                            }
+                            val tabs = ForgeTab.entries
+                            currentTab = tabs[(currentTab.ordinal + 1) % tabs.size]
                             true
                         }
                         cmd && keyEvent.key == Key.Slash -> {
@@ -190,8 +173,14 @@ fun PocketForgeApp(
                         TopAppBar(
                             title = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Image(
+                                        painter = painterResource(R.drawable.ic_brand_mark),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = "PocketForge",
+                                        text = "Pocket Claude",
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(Modifier.width(8.dp))
@@ -203,9 +192,9 @@ fun PocketForgeApp(
                                 }
                             },
                             actions = {
-                                if (workspaceState.stagedChangesCount > 0) {
+                                if (stagedChanges.isNotEmpty()) {
                                     StatusPill(
-                                        text = "${workspaceState.stagedChangesCount} staged",
+                                        text = "${stagedChanges.size} staged",
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.padding(end = 4.dp)
@@ -213,7 +202,7 @@ fun PocketForgeApp(
                                 }
                                 IconButton(onClick = { showShortcutsDialog = true }) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Keyboard,
+                                        painter = painterResource(R.drawable.ic_keyboard),
                                         contentDescription = "Keyboard Shortcuts"
                                     )
                                 }
@@ -232,16 +221,14 @@ fun PocketForgeApp(
                             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                                 ForgeTab.entries.forEach { tab ->
                                     val badgeCount = when (tab) {
-                                        ForgeTab.DIFFS -> diffState.allDiffs.size
-                                        ForgeTab.GITHUB -> gitHubState.stagedChanges.size
+                                        ForgeTab.DIFFS -> inspectorDiffs.size
+                                        ForgeTab.GITHUB -> stagedChanges.size
                                         else -> 0
                                     }
                                     NavigationBarItem(
                                         selected = currentTab == tab,
                                         onClick = { currentTab = tab },
-                                        icon = {
-                                            TabIconWithBadge(icon = tab.icon, label = tab.label, badgeCount = badgeCount)
-                                        },
+                                        icon = { TabIconWithBadge(tab = tab, badgeCount = badgeCount) },
                                         label = { Text(tab.label, maxLines = 1) }
                                     )
                                 }
@@ -263,16 +250,14 @@ fun PocketForgeApp(
                             Spacer(Modifier.size(8.dp))
                             ForgeTab.entries.forEach { tab ->
                                 val badgeCount = when (tab) {
-                                    ForgeTab.DIFFS -> diffState.allDiffs.size
-                                    ForgeTab.GITHUB -> gitHubState.stagedChanges.size
+                                    ForgeTab.DIFFS -> inspectorDiffs.size
+                                    ForgeTab.GITHUB -> stagedChanges.size
                                     else -> 0
                                 }
                                 NavigationRailItem(
                                     selected = currentTab == tab,
                                     onClick = { currentTab = tab },
-                                    icon = {
-                                        TabIconWithBadge(icon = tab.icon, label = tab.label, badgeCount = badgeCount)
-                                    },
+                                    icon = { TabIconWithBadge(tab = tab, badgeCount = badgeCount) },
                                     label = { Text(tab.label) }
                                 )
                             }
@@ -281,42 +266,52 @@ fun PocketForgeApp(
                     }
 
                     when (currentTab) {
-                        ForgeTab.WORKSPACE -> WorkspaceScreen(
-                            uiState = workspaceState,
-                            viewModel = workspaceViewModel,
-                            onNavigateToDiffs = { currentTab = ForgeTab.DIFFS },
-                            onNavigateToVault = { currentTab = ForgeTab.VAULT },
-                            onNavigateToGitHub = { currentTab = ForgeTab.GITHUB },
-                            modifier = Modifier.weight(1f)
-                        )
+                        ForgeTab.WORKSPACE -> {
+                            val vm: WorkspaceViewModel = viewModel(factory = viewModelFactory)
+                            WorkspaceScreen(
+                                viewModel = vm,
+                                onNavigateToDiffs = { currentTab = ForgeTab.DIFFS },
+                                onNavigateToVault = { currentTab = ForgeTab.VAULT },
+                                onNavigateToGitHub = { currentTab = ForgeTab.GITHUB },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
-                        ForgeTab.DIFFS -> DiffViewerScreen(
-                            uiState = diffState,
-                            viewModel = diffViewModel,
-                            searchFocusRequester = diffSearchFocus,
-                            modifier = Modifier.weight(1f)
-                        )
+                        ForgeTab.DIFFS -> {
+                            val vm: DiffViewerViewModel = viewModel(factory = viewModelFactory)
+                            DiffViewerScreen(
+                                viewModel = vm,
+                                searchFocusRequester = diffSearchFocus,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
-                        ForgeTab.SKILLS -> SkillsScreen(
-                            uiState = skillsState,
-                            viewModel = skillsViewModel,
-                            searchFocusRequester = skillsSearchFocus,
-                            modifier = Modifier.weight(1f)
-                        )
+                        ForgeTab.SKILLS -> {
+                            val vm: SkillsViewModel = viewModel(factory = viewModelFactory)
+                            SkillsScreen(
+                                viewModel = vm,
+                                searchFocusRequester = skillsSearchFocus,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
-                        ForgeTab.GITHUB -> GitHubBridgeScreen(
-                            uiState = gitHubState,
-                            viewModel = gitHubViewModel,
-                            searchFocusRequester = githubSearchFocus,
-                            onNavigateToDiffs = { currentTab = ForgeTab.DIFFS },
-                            modifier = Modifier.weight(1f)
-                        )
+                        ForgeTab.GITHUB -> {
+                            val vm: GitHubBridgeViewModel = viewModel(factory = viewModelFactory)
+                            GitHubBridgeScreen(
+                                viewModel = vm,
+                                searchFocusRequester = githubSearchFocus,
+                                onNavigateToDiffs = { currentTab = ForgeTab.DIFFS },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
-                        ForgeTab.VAULT -> VaultScreen(
-                            uiState = vaultState,
-                            viewModel = vaultViewModel,
-                            modifier = Modifier.weight(1f)
-                        )
+                        ForgeTab.VAULT -> {
+                            val vm: VaultViewModel = viewModel(factory = viewModelFactory)
+                            VaultScreen(
+                                viewModel = vm,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -330,19 +325,32 @@ fun PocketForgeApp(
 
 @Composable
 private fun TabIconWithBadge(
-    icon: ImageVector,
-    label: String,
+    tab: ForgeTab,
     badgeCount: Int
 ) {
+    val iconContent: @Composable () -> Unit = {
+        when {
+            tab.iconRes != null -> Icon(
+                painter = painterResource(tab.iconRes),
+                contentDescription = tab.label,
+                modifier = Modifier.size(22.dp)
+            )
+            tab.iconVector != null -> Icon(
+                imageVector = tab.iconVector,
+                contentDescription = tab.label
+            )
+        }
+    }
+
     if (badgeCount > 0) {
         BadgedBox(
             badge = {
                 Badge { Text(badgeCount.coerceAtMost(99).toString()) }
             }
         ) {
-            Icon(icon, contentDescription = label)
+            iconContent()
         }
     } else {
-        Icon(icon, contentDescription = label)
+        iconContent()
     }
 }

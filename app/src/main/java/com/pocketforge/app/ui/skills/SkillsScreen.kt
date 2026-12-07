@@ -27,15 +27,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -65,10 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketforge.app.R
 import com.pocketforge.app.domain.model.PromptSkill
 import com.pocketforge.app.domain.model.SkillCategory
 import com.pocketforge.app.ui.components.DismissibleBanner
@@ -80,17 +78,17 @@ import com.pocketforge.app.ui.theme.LocalForgeColors
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SkillsScreen(
-    uiState: SkillsUiState,
     viewModel: SkillsViewModel,
     searchFocusRequester: FocusRequester,
     modifier: Modifier = Modifier
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showImportExportMenu by remember { mutableStateOf(false) }
     var editingSkill by remember { mutableStateOf<PromptSkill?>(null) }
     var showCreateEditor by remember { mutableStateOf(false) }
     var previewSkill by remember { mutableStateOf<PromptSkill?>(null) }
-    var showPasteImportDialog by remember { mutableStateOf<Boolean?>(null) } // true = JSON, false = MD
+    var showPasteImportDialog by remember { mutableStateOf<Boolean?>(null) }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -123,9 +121,7 @@ fun SkillsScreen(
             val content = runCatching {
                 context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             }.getOrNull()
-            if (!content.isNullOrBlank()) {
-                viewModel.importJson(content)
-            }
+            if (!content.isNullOrBlank()) viewModel.importJson(content)
         }
     }
 
@@ -136,9 +132,7 @@ fun SkillsScreen(
             val content = runCatching {
                 context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             }.getOrNull()
-            if (!content.isNullOrBlank()) {
-                viewModel.importMarkdown(content)
-            }
+            if (!content.isNullOrBlank()) viewModel.importMarkdown(content)
         }
     }
 
@@ -169,11 +163,11 @@ fun SkillsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Prompts, Rules & Context Skills",
+                        text = "Prompts, Rules & Skills",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "${uiState.allSkills.size} saved • Toggle active session injection or export JSON/MD",
+                        text = "${uiState.allSkills.size} saved • Toggle to inject into active chat",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -194,40 +188,40 @@ fun SkillsScreen(
                     ) {
                         DropdownMenuItem(
                             text = { Text("Export JSON File") },
-                            leadingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_upload), contentDescription = null, modifier = Modifier.size(18.dp)) },
                             onClick = {
                                 showImportExportMenu = false
-                                exportJsonLauncher.launch("pocketforge-skills.json")
+                                exportJsonLauncher.launch("pocketclaude-skills.json")
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Export Markdown File") },
-                            leadingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_upload), contentDescription = null, modifier = Modifier.size(18.dp)) },
                             onClick = {
                                 showImportExportMenu = false
-                                exportMdLauncher.launch("pocketforge-skills.md")
+                                exportMdLauncher.launch("pocketclaude-skills.md")
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Copy JSON to Clipboard") },
-                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(18.dp)) },
                             onClick = {
                                 showImportExportMenu = false
-                                copyTextToClipboard(context, "PocketForge Skills JSON", viewModel.buildExportJson())
+                                copyTextToClipboard(context, "Pocket Claude Skills JSON", viewModel.buildExportJson())
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Copy Markdown to Clipboard") },
-                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(18.dp)) },
                             onClick = {
                                 showImportExportMenu = false
-                                copyTextToClipboard(context, "PocketForge Skills Markdown", viewModel.buildExportMarkdown())
+                                copyTextToClipboard(context, "Pocket Claude Skills Markdown", viewModel.buildExportMarkdown())
                             }
                         )
                         HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text("Import JSON File") },
-                            leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_download), contentDescription = null, modifier = Modifier.size(18.dp)) },
                             onClick = {
                                 showImportExportMenu = false
                                 importJsonLauncher.launch(arrayOf("application/json", "text/plain"))
@@ -235,7 +229,7 @@ fun SkillsScreen(
                         )
                         DropdownMenuItem(
                             text = { Text("Import Markdown File") },
-                            leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_download), contentDescription = null, modifier = Modifier.size(18.dp)) },
                             onClick = {
                                 showImportExportMenu = false
                                 importMdLauncher.launch(arrayOf("text/markdown", "text/plain"))
@@ -270,6 +264,7 @@ fun SkillsScreen(
                     .fillMaxWidth()
                     .focusRequester(searchFocusRequester),
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 placeholder = { Text("Search prompts, rules, or tags...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
@@ -281,7 +276,6 @@ fun SkillsScreen(
                 }
             )
 
-            // Category chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,7 +298,6 @@ fun SkillsScreen(
                 }
             }
 
-            // Tag chips
             if (uiState.availableTags.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -324,9 +317,9 @@ fun SkillsScreen(
 
             if (uiState.filteredSkills.isEmpty()) {
                 EmptyStateCard(
-                    icon = Icons.Rounded.Psychology,
+                    iconRes = R.drawable.ic_bookmarks,
                     title = "No Matching Skills",
-                    subtitle = "Create reusable system prompts, coding rules, or {{repo}}/{{file_path}} context templates with the + button."
+                    subtitle = "Create reusable system prompts, coding rules, or {{repo}}/{{file_path}} context templates using the + button."
                 )
             } else {
                 LazyColumn(
@@ -438,7 +431,7 @@ private fun SkillCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, forgeColors.subtleBorder)
     ) {
         Column(
@@ -507,7 +500,11 @@ private fun SkillCard(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onPreview) {
-                    Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_visibility),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(Modifier.width(4.dp))
                     Text("Preview")
                 }
@@ -518,7 +515,7 @@ private fun SkillCard(
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
-                        Icons.Rounded.DeleteOutline,
+                        Icons.Rounded.Delete,
                         contentDescription = "Delete",
                         tint = MaterialTheme.colorScheme.error
                     )

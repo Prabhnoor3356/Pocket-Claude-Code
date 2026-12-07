@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,22 +19,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NetworkCheck
-import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,11 +50,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketforge.app.R
 import com.pocketforge.app.data.local.DefaultSeeds
 import com.pocketforge.app.data.local.ThemePreference
 import com.pocketforge.app.domain.model.AiProvider
@@ -77,13 +75,14 @@ import com.pocketforge.app.ui.theme.LocalForgeColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultScreen(
-    uiState: VaultUiState,
     viewModel: VaultViewModel,
     modifier: Modifier = Modifier
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val forgeColors = LocalForgeColors.current
     var editingProvider by remember { mutableStateOf<ProviderConfigState?>(null) }
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var showResetUsageDialog by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<ModelProfile?>(null) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var showPatDialog by remember { mutableStateOf(false) }
@@ -104,15 +103,14 @@ fun VaultScreen(
                 )
             }
 
-            // Keystore Health Status Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, forgeColors.subtleBorder)
             ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -138,7 +136,6 @@ fun VaultScreen(
             }
         }
 
-        // Monthly Token & Spend Budget Card
         item {
             val usage = uiState.monthlyUsage
             val status = uiState.budgetStatus
@@ -147,11 +144,11 @@ fun VaultScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, forgeColors.subtleBorder)
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
@@ -167,13 +164,11 @@ fun VaultScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = { showBudgetDialog = true },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text("Configure Caps", style = MaterialTheme.typography.labelSmall)
-                            }
+                        OutlinedButton(
+                            onClick = { showBudgetDialog = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text("Configure Caps", style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -220,7 +215,7 @@ fun VaultScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        TextButton(onClick = viewModel::clearMonthlyUsage) {
+                        TextButton(onClick = { showResetUsageDialog = true }) {
                             Text("Reset Month", style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -228,9 +223,8 @@ fun VaultScreen(
             }
         }
 
-        // Provider Keys Section
         item {
-            Text("AI Provider Keys & Custom Base URLs", style = MaterialTheme.typography.titleSmall)
+            Text("AI Provider Keys & Custom Endpoints", style = MaterialTheme.typography.titleSmall)
         }
 
         items(uiState.providerConfigs, key = { it.provider.id }) { cfg ->
@@ -244,19 +238,22 @@ fun VaultScreen(
             )
         }
 
-        // GitHub PAT Card
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, forgeColors.subtleBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_key),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("GitHub Personal Access Token", fontWeight = FontWeight.SemiBold)
@@ -274,7 +271,6 @@ fun VaultScreen(
             }
         }
 
-        // Task Model Profiles Section
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -300,7 +296,7 @@ fun VaultScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, forgeColors.subtleBorder)
             ) {
                 Row(
@@ -308,11 +304,9 @@ fun VaultScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = if (profile.kind == TaskProfileKind.REASONING) {
-                            Icons.Rounded.Psychology
-                        } else {
-                            Icons.Rounded.Bolt
-                        },
+                        painter = painterResource(
+                            if (profile.kind == TaskProfileKind.REASONING) R.drawable.ic_brain else R.drawable.ic_bolt
+                        ),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -348,25 +342,24 @@ fun VaultScreen(
                         Icon(Icons.Rounded.Edit, contentDescription = "Edit profile")
                     }
                     IconButton(onClick = { viewModel.deleteProfile(profile) }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete profile")
+                        Icon(Icons.Rounded.Delete, contentDescription = "Delete profile")
                     }
                 }
             }
         }
 
-        // Theme Preference Card
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, forgeColors.subtleBorder)
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Workspace Appearance", style = MaterialTheme.typography.titleSmall)
+                    Text("Appearance", style = MaterialTheme.typography.titleSmall)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         ThemePreference.entries.forEachIndexed { idx, pref ->
                             SegmentedButton(
@@ -385,6 +378,7 @@ fun VaultScreen(
 
     editingProvider?.let { cfg ->
         var keyInput by remember(cfg.provider) { mutableStateOf("") }
+        var showKey by remember(cfg.provider) { mutableStateOf(false) }
         var baseUrlInput by remember(cfg.provider) { mutableStateOf(cfg.customBaseUrl) }
 
         AlertDialog(
@@ -393,7 +387,7 @@ fun VaultScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Stored key: ${cfg.maskedApiKey}. Leave key blank to keep existing key while updating base URL.",
+                        text = "Stored key: ${cfg.maskedApiKey}. Leave key blank to keep your existing key while changing the URL.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -401,7 +395,16 @@ fun VaultScreen(
                         value = keyInput,
                         onValueChange = { keyInput = it },
                         label = { Text("API Key (${cfg.provider.keyHint})") },
-                        visualTransformation = PasswordVisualTransformation(),
+                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showKey = !showKey }) {
+                                Icon(
+                                    painter = painterResource(if (showKey) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                    contentDescription = "Toggle key visibility",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -431,6 +434,27 @@ fun VaultScreen(
             },
             dismissButton = {
                 TextButton(onClick = { editingProvider = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showResetUsageDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetUsageDialog = false },
+            title = { Text("Reset Monthly Usage?") },
+            text = { Text("This clears the recorded token and spend totals for the current month.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.clearMonthlyUsage()
+                        showResetUsageDialog = false
+                    }
+                ) {
+                    Text("Reset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetUsageDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -495,6 +519,7 @@ fun VaultScreen(
 
     if (showPatDialog) {
         var patInput by remember { mutableStateOf("") }
+        var showToken by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showPatDialog = false },
             title = { Text("Encrypted GitHub PAT") },
@@ -503,7 +528,16 @@ fun VaultScreen(
                     value = patInput,
                     onValueChange = { patInput = it },
                     label = { Text("Personal Access Token") },
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showToken = !showToken }) {
+                            Icon(
+                                painter = painterResource(if (showToken) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                contentDescription = "Toggle visibility",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    },
                     singleLine = true
                 )
             },
@@ -559,7 +593,7 @@ private fun ProviderVaultCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, forgeColors.subtleBorder)
     ) {
         Column(
@@ -629,7 +663,7 @@ private fun ProviderVaultCard(
                 }
                 is ConnectionTestState.Error -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(testState.message, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     }
@@ -649,7 +683,11 @@ private fun ProviderVaultCard(
                         onClick = onTest,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Icon(Icons.Rounded.NetworkCheck, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_network_check),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
                         Spacer(Modifier.width(4.dp))
                         Text("Test", style = MaterialTheme.typography.labelSmall)
                     }
@@ -705,7 +743,7 @@ private fun ProfileEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Profile Name (e.g. Fast Patch / Deep Audit)") },
+                    label = { Text("Profile Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -776,7 +814,7 @@ private fun ProfileEditorDialog(
                 OutlinedTextField(
                     value = tagline,
                     onValueChange = { tagline = it },
-                    label = { Text("Description / Purpose") },
+                    label = { Text("Description") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -816,7 +854,7 @@ private fun ProfileEditorDialog(
                     OutlinedTextField(
                         value = thinkingText,
                         onValueChange = { thinkingText = it },
-                        label = { Text("Anthropic Thinking Budget (optional, e.g. 2048)") },
+                        label = { Text("Anthropic Thinking Budget (e.g. 2048)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

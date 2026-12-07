@@ -27,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -47,7 +48,6 @@ data class WorkspaceUiState(
     val activeBranch: String? = null,
     val activeFile: RepoFileContent? = null,
     val stagedChangesCount: Int = 0,
-    val composerText: String = "",
     val isSending: Boolean = false,
     val statusBanner: String? = null
 )
@@ -78,9 +78,18 @@ class WorkspaceViewModel(
     private val gitHubRepository: GitHubRepository
 ) : ViewModel() {
 
-    private val composerText = MutableStateFlow("")
+    private val _composerText = MutableStateFlow("")
+    val composerTextFlow: StateFlow<String> = _composerText.asStateFlow()
     private val statusBanner = MutableStateFlow<String?>(null)
     private var streamingJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            vaultRepository.ensureSeeded()
+            promptSkillRepository.ensureSeeded()
+            aiChatRepository.ensureDefaultSession()
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val activeMessagesFlow = aiChatRepository.activeSessionId.flatMapLatest { id ->
@@ -126,9 +135,8 @@ class WorkspaceViewModel(
     val uiState: StateFlow<WorkspaceUiState> = combine(
         coreDataFlow,
         metaDataFlow,
-        composerText,
         statusBanner
-    ) { core, meta, text, banner ->
+    ) { core, meta, banner ->
         val activeSession = core.sessions.firstOrNull { it.id == core.activeSessionId }
             ?: core.sessions.firstOrNull()
         val activeProfile = core.profiles.firstOrNull { it.id == activeSession?.activeProfileId }
@@ -148,7 +156,6 @@ class WorkspaceViewModel(
             activeBranch = meta.activeBranch,
             activeFile = meta.activeFile,
             stagedChangesCount = meta.stagedChanges.size,
-            composerText = text,
             isSending = core.streaming != null,
             statusBanner = banner
         )
@@ -159,7 +166,7 @@ class WorkspaceViewModel(
     )
 
     fun updateComposerText(value: String) {
-        composerText.value = value
+        _composerText.value = value
     }
 
     fun dismissBanner() {
@@ -167,7 +174,7 @@ class WorkspaceViewModel(
     }
 
     fun sendPrompt() {
-        val text = composerText.value.trim()
+        val text = _composerText.value.trim()
         if (text.isEmpty() || streamingJob?.isActive == true) return
         val state = uiState.value
         val session = state.activeSession ?: return
@@ -183,7 +190,7 @@ class WorkspaceViewModel(
             filePreview = state.activeFile?.content?.take(6_000)
         )
 
-        composerText.value = ""
+        _composerText.value = ""
         streamingJob = viewModelScope.launch {
             val result = aiChatRepository.sendUserMessageAndStream(
                 session = session,
@@ -237,8 +244,8 @@ class WorkspaceViewModel(
             filePreview = state.activeFile?.content?.take(4_000)
         )
         val rendered = PromptTemplateRenderer.renderTemplate(skill.content, variables)
-        val prefix = composerText.value.trimEnd()
-        composerText.value = if (prefix.isEmpty()) rendered else "$prefix\n\n$rendered"
+        val prefix = _composerText.value.trimEnd()
+        _composerText.value = if (prefix.isEmpty()) rendered else "$prefix\n\n$rendered"
         statusBanner.value = "Inserted template '${skill.title}' into composer."
     }
 
@@ -253,8 +260,8 @@ class WorkspaceViewModel(
             appendLine(file.content.take(5_000))
             appendLine("```")
         }
-        val prefix = composerText.value.trimEnd()
-        composerText.value = if (prefix.isEmpty()) snippet else "$prefix\n\n$snippet"
+        val prefix = _composerText.value.trimEnd()
+        _composerText.value = if (prefix.isEmpty()) snippet else "$prefix\n\n$snippet"
     }
 
     fun createNewSession() {

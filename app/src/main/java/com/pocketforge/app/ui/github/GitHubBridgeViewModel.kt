@@ -160,6 +160,7 @@ class GitHubBridgeViewModel(
 
     init {
         viewModelScope.launch {
+            vaultRepository.awaitReady()
             if (vaultRepository.getGitHubPat().isNotBlank()) {
                 connectAndLoadRepos()
             }

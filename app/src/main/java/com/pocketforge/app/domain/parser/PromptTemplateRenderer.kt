@@ -35,7 +35,7 @@ object PromptTemplateRenderer {
 
         return buildString {
             if (systemAndRules.isEmpty()) {
-                appendLine("You are PocketForge AI, a concise senior mobile & software engineer.")
+                appendLine("You are Pocket Claude, a concise senior mobile & software engineer.")
                 appendLine("When proposing file modifications, output valid unified diffs (```diff) or fenced code blocks with file paths (```lang:path/to/file).")
             } else {
                 systemAndRules.forEach { skill ->

@@ -173,8 +173,8 @@ class AiStreamingClient(
             reqBuilder.header("Authorization", "Bearer $apiKey")
             if (provider == AiProvider.OPENROUTER) {
                 reqBuilder
-                    .header("HTTP-Referer", "https://github.com/pocketforge-app")
-                    .header("X-Title", "PocketForge Android")
+                    .header("HTTP-Referer", "https://github.com/Prabhnoor3356/Pocket-Claude-Code")
+                    .header("X-Title", "Pocket Claude Android")
             }
         }
 
@@ -238,8 +238,8 @@ class AiStreamingClient(
                 builder.header("Authorization", "Bearer $apiKey")
                 if (profile.provider == AiProvider.OPENROUTER) {
                     builder
-                        .header("HTTP-Referer", "https://github.com/pocketforge-app")
-                        .header("X-Title", "PocketForge Android")
+                        .header("HTTP-Referer", "https://github.com/Prabhnoor3356/Pocket-Claude-Code")
+                        .header("X-Title", "Pocket Claude Android")
                 }
 
                 val isOpenAiReasoningModel = profile.provider == AiProvider.OPENAI &&

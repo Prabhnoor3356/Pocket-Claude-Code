@@ -88,6 +88,10 @@ class VaultRepository(
         }
     }
 
+    suspend fun awaitReady() {
+        vaultDataSource.awaitInitialized()
+    }
+
     fun getApiKey(provider: AiProvider): String = vaultDataSource.getApiKey(provider)
 
     fun getCustomBaseUrl(provider: AiProvider): String = vaultDataSource.getCustomBaseUrl(provider)
@@ -107,6 +111,7 @@ class VaultRepository(
     }
 
     suspend fun testProviderConnection(provider: AiProvider): Result<String> {
+        vaultDataSource.awaitInitialized()
         return aiStreamingClient.verifyConnection(
             provider = provider,
             apiKey = vaultDataSource.getApiKey(provider),

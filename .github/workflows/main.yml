@@ -165,19 +165,19 @@ jobs:
           if [ -z "$DEBUG_APK" ]; then
             echo "Debug APK missing" && exit 1
           fi
-          cp "$DEBUG_APK" "release-assets/PocketForge-${TAG}-debug.apk"
+          cp "$DEBUG_APK" "release-assets/PocketClaude-${TAG}-debug.apk"
 
           RELEASE_APK=$(find downloaded-apks/release -name "*.apk" | head -n 1)
           if [ -n "$RELEASE_APK" ]; then
             if [[ "$RELEASE_APK" == *unsigned* ]]; then
-              cp "$RELEASE_APK" "release-assets/PocketForge-${TAG}-release-unsigned.apk"
+              cp "$RELEASE_APK" "release-assets/PocketClaude-${TAG}-release-unsigned.apk"
             else
-              cp "$RELEASE_APK" "release-assets/PocketForge-${TAG}-release.apk"
+              cp "$RELEASE_APK" "release-assets/PocketClaude-${TAG}-release.apk"
             fi
           fi
 
-          git archive --format=zip --prefix="PocketForge-${TAG}/" HEAD -o "release-assets/PocketForge-${TAG}-source.zip"
-          git archive --format=tar.gz --prefix="PocketForge-${TAG}/" HEAD -o "release-assets/PocketForge-${TAG}-source.tar.gz"
+          git archive --format=zip --prefix="PocketClaude-${TAG}/" HEAD -o "release-assets/PocketClaude-${TAG}-source.zip"
+          git archive --format=tar.gz --prefix="PocketClaude-${TAG}/" HEAD -o "release-assets/PocketClaude-${TAG}-source.tar.gz"
           ls -lh release-assets
 
       - name: Create or Update GitHub Release
@@ -186,13 +186,13 @@ jobs:
           TAG: ${{ steps.prep.outputs.tag }}
         run: |
           NOTES=$(cat <<'EOF'
-          ## PocketForge __TAG__
+          ## Pocket Claude __TAG__
 
           Native Android multi-provider AI coding workspace, mobile-first diff/code viewer, and GitHub workflow controller built via GitHub Actions (`.github/workflows/main.yml`).
 
           ### Included Assets
-          - **`PocketForge-__TAG__-debug.apk`**: Debug-signed APK ready to install directly on Android 8.0+ (API 26+).
-          - **Release APK**: R8-minified APK (`*-release-unsigned.apk` unless release keystore secrets are configured).
+          - **`PocketClaude-__TAG__-release.apk`**: Optimized R8-shrunk APK (signed and ready to install directly on Android 8.0+ / API 26+).
+          - **`PocketClaude-__TAG__-debug.apk`**: Debug-build APK for development testing.
           - **Source Code Archives**: Complete repository source snapshot (`.zip` and `.tar.gz`).
           EOF
           )
@@ -202,7 +202,7 @@ jobs:
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" release-assets/* \
-              --title "PocketForge ${TAG}" \
+              --title "Pocket Claude ${TAG}" \
               --notes "$NOTES" \
               --target "$GITHUB_SHA"
           fi

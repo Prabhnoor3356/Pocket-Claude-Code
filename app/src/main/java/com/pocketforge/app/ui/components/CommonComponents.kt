@@ -3,6 +3,7 @@ package com.pocketforge.app.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,9 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.pocketforge.app.R
 import com.pocketforge.app.domain.model.BudgetStatus
 import com.pocketforge.app.domain.model.BudgetStatusLevel
 import com.pocketforge.app.ui.theme.LocalForgeColors
@@ -54,12 +57,12 @@ fun StatusPill(
         modifier = modifier,
         color = containerColor,
         contentColor = contentColor,
-        shape = RoundedCornerShape(6.dp)
+        shape = RoundedCornerShape(999.dp)
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
         )
     }
 }
@@ -78,7 +81,7 @@ fun DismissibleBanner(
         modifier = modifier.fillMaxWidth(),
         color = container,
         contentColor = content,
-        shape = RoundedCornerShape(10.dp)
+        shape = RoundedCornerShape(12.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -119,7 +122,7 @@ fun BudgetAlertBanner(
         modifier = modifier.fillMaxWidth(),
         color = bg,
         contentColor = fg,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, fg.copy(alpha = 0.35f))
     ) {
         Row(
@@ -127,7 +130,7 @@ fun BudgetAlertBanner(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Rounded.WarningAmber,
+                imageVector = Icons.Rounded.Warning,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
@@ -146,7 +149,8 @@ fun BudgetAlertBanner(
 
 @Composable
 fun EmptyStateCard(
-    icon: ImageVector,
+    icon: ImageVector? = null,
+    @DrawableRes iconRes: Int? = null,
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
@@ -155,7 +159,7 @@ fun EmptyStateCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, LocalForgeColors.current.subtleBorder)
     ) {
         Column(
@@ -163,26 +167,45 @@ fun EmptyStateCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(Modifier.height(10.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                when {
+                    iconRes != null -> Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(12.dp)
+                            .size(28.dp)
+                    )
+                    icon != null -> Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(12.dp)
+                            .size(28.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
             if (action != null) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 action()
             }
         }
@@ -195,7 +218,7 @@ fun ShortcutsCheatSheetDialog(
 ) {
     val shortcuts = listOf(
         "Ctrl + Enter" to "Send prompt in Workspace",
-        "Ctrl + 1..5" to "Switch tab (Workspace / Diffs / Skills / GitHub / Vault)",
+        "Ctrl + 1..5" to "Switch tab (Chat / Diffs / Skills / GitHub / Vault)",
         "Ctrl + F  /  Ctrl + K" to "Focus search / file filter bar",
         "Ctrl + D" to "Toggle Unified vs Side-by-Side diff view",
         "Ctrl + Tab  /  Ctrl + Shift + Tab" to "Cycle next / previous diff file",
@@ -205,8 +228,13 @@ fun ShortcutsCheatSheetDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Keyboard, contentDescription = null) },
-        title = { Text("Hardware Keyboard & Mouse Shortcuts") },
+        icon = {
+            Icon(
+                painter = painterResource(R.drawable.ic_keyboard),
+                contentDescription = null
+            )
+        },
+        title = { Text("Keyboard & Mouse Shortcuts") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 shortcuts.forEach { (keys, desc) ->

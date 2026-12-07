@@ -1,19 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Left code chevron -->
+    <!-- Smooth outer glass ring -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M39,38L25,54L39,70L43,66L32.5,54L43,42Z" />
-    <!-- Right code chevron -->
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M54,24 C70,24 84,30 84,54 C84,78 70,84 54,84 C38,84 24,78 24,54 C24,30 38,24 54,24 Z" />
     <path
-        android:fillColor="#34D399"
-        android:pathData="M69,38L83,54L69,70L65,66L75.5,54L65,42Z" />
-    <!-- Forge slash / branch beam -->
+        android:pathData="M54,26 C68.8,26 82,31.2 82,54 C82,76.8 68.8,82 54,82 C39.2,82 26,76.8 26,54 C26,31.2 39.2,26 54,26 Z"
+        android:strokeWidth="1.6">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80"
+                android:endY="80"
+                android:startX="28"
+                android:startY="28"
+                android:type="linear">
+                <item
+                    android:color="#FF162238"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF0E1729"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="82"
+                android:endY="82"
+                android:startX="26"
+                android:startY="26"
+                android:type="linear">
+                <item
+                    android:color="#9938BDF8"
+                    android:offset="0.0" />
+                <item
+                    android:color="#88818CF8"
+                    android:offset="0.6" />
+                <item
+                    android:color="#66F59E0B"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Smooth rounded terminal prompt chevron '>' -->
     <path
-        android:fillColor="#F8FAFC"
-        android:pathData="M57,33L47,75L52.5,75L62.5,33Z" />
+        android:fillColor="#00000000"
+        android:pathData="M37,43 L48,54 L37,65"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.6" />
+
+    <!-- Smooth horizontal cursor bar '_' -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M52,65 L64,65"
+        android:strokeColor="#FF818CF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.4" />
+
+    <!-- Smooth 4-point Claude-inspired AI sparkle -->
+    <path
+        android:pathData="M65,35 C65.7,41.2 66.8,42.3 73,43 C66.8,43.7 65.7,44.8 65,51 C64.3,44.8 63.2,43.7 57,43 C63.2,42.3 64.3,41.2 65,35 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="73"
+                android:endY="51"
+                android:startX="57"
+                android:startY="35"
+                android:type="linear">
+                <item
+                    android:color="#FFFCD34D"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFF59E0B"
+                    android:offset="0.55" />
+                <item
+                    android:color="#FFFB7185"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

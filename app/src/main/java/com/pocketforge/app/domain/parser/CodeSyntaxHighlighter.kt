@@ -60,9 +60,7 @@ object CodeSyntaxHighlighter {
         language: String,
         palette: SyntaxPalette
     ): AnnotatedString {
-        if (code.isEmpty()) return AnnotatedString("")
-        // Cap per-block highlighting work on massive files so mobile UI stays 60fps
-        if (code.length > 48_000) {
+        if (code.isBlank() || code.length > 48_000) {
             return AnnotatedString(code)
         }
 

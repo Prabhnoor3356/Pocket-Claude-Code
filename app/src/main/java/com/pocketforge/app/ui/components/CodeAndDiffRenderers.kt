@@ -20,10 +20,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -37,10 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketforge.app.R
 import com.pocketforge.app.domain.model.DiffLine
 import com.pocketforge.app.domain.model.DiffLineType
 import com.pocketforge.app.domain.model.ParsedCodeBlock
@@ -51,6 +52,18 @@ import com.pocketforge.app.domain.parser.CodeSyntaxHighlighter
 import com.pocketforge.app.domain.parser.DiffAndCodeParser
 import com.pocketforge.app.domain.parser.SyntaxPalette
 import com.pocketforge.app.ui.theme.LocalForgeColors
+
+private data class PreparedUnifiedRow(
+    val hunkIndex: Int,
+    val line: DiffLine,
+    val highlighted: AnnotatedString?
+)
+
+private data class PreparedSideBySideRow(
+    val row: SideBySideRow,
+    val oldHighlighted: AnnotatedString?,
+    val newHighlighted: AnnotatedString?
+)
 
 @Composable
 fun UnifiedDiffCanvas(
@@ -66,9 +79,17 @@ fun UnifiedDiffCanvas(
         diffFile.displayPath.substringAfterLast('.', "text").lowercase()
     }
 
-    val flatRows = remember(diffFile.id, diffFile.hunks) {
+    // Pre-highlight once per file/theme so LazyColumn flings at 60+ FPS with zero regex work per frame
+    val preparedRows = remember(diffFile.id, diffFile.hunks, language, palette) {
         diffFile.hunks.flatMapIndexed { hunkIndex, hunk ->
-            hunk.lines.map { line -> hunkIndex to line }
+            hunk.lines.map { line ->
+                val hl = if (line.type == DiffLineType.HUNK_HEADER) {
+                    null
+                } else {
+                    CodeSyntaxHighlighter.highlight(line.content, language, palette)
+                }
+                PreparedUnifiedRow(hunkIndex, line, hl)
+            }
         }
     }
 
@@ -77,31 +98,31 @@ fun UnifiedDiffCanvas(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = forgeColors.codeBackground,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, forgeColors.subtleBorder)
     ) {
-        SelectionContainer {
-            val contentModifier = if (softWrap) {
-                Modifier.fillMaxWidth()
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(horizontalScrollState)
-            }
+        val listModifier = if (softWrap) {
+            Modifier.fillMaxWidth()
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(horizontalScrollState)
+        }
 
-            LazyColumn(
-                state = listState,
-                modifier = contentModifier
-            ) {
-                itemsIndexed(flatRows) { _, (hunkIdx, line) ->
-                    UnifiedDiffLineRow(
-                        line = line,
-                        language = language,
-                        palette = palette,
-                        softWrap = softWrap,
-                        isFocusedHunk = hunkIdx == focusedHunkIndex
-                    )
-                }
+        LazyColumn(
+            state = listState,
+            modifier = listModifier
+        ) {
+            itemsIndexed(
+                items = preparedRows,
+                key = { idx, _ -> idx }
+            ) { _, item ->
+                UnifiedDiffLineRow(
+                    line = item.line,
+                    highlighted = item.highlighted,
+                    softWrap = softWrap,
+                    isFocusedHunk = item.hunkIndex == focusedHunkIndex
+                )
             }
         }
     }
@@ -110,8 +131,7 @@ fun UnifiedDiffCanvas(
 @Composable
 private fun UnifiedDiffLineRow(
     line: DiffLine,
-    language: String,
-    palette: SyntaxPalette,
+    highlighted: AnnotatedString?,
     softWrap: Boolean,
     isFocusedHunk: Boolean
 ) {
@@ -137,17 +157,9 @@ private fun UnifiedDiffLineRow(
         DiffLineType.CONTEXT -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    val highlighted = remember(line.content, line.type, language, palette) {
-        if (line.type == DiffLineType.HUNK_HEADER) {
-            null
-        } else {
-            CodeSyntaxHighlighter.highlight(line.content, language, palette)
-        }
-    }
-
     Row(
         modifier = Modifier
-            .then(if (softWrap) Modifier.fillMaxWidth() else Modifier.widthIn(min = 760.dp))
+            .then(if (softWrap) Modifier.fillMaxWidth() else Modifier.widthIn(min = 720.dp))
             .background(rowBg)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.Top
@@ -158,25 +170,25 @@ private fun UnifiedDiffLineRow(
                 color = forgeColors.hunkText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
             )
         } else {
             Text(
                 text = line.oldLineNumber?.toString() ?: "",
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
                 modifier = Modifier
-                    .width(38.dp)
+                    .width(36.dp)
                     .padding(start = 6.dp, end = 4.dp)
             )
             Text(
                 text = line.newLineNumber?.toString() ?: "",
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
                 modifier = Modifier
-                    .width(38.dp)
+                    .width(36.dp)
                     .padding(end = 6.dp)
             )
             Text(
@@ -187,7 +199,7 @@ private fun UnifiedDiffLineRow(
                 modifier = Modifier.width(14.dp)
             )
             Text(
-                text = highlighted!!,
+                text = highlighted ?: AnnotatedString(line.content),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -212,24 +224,39 @@ fun SideBySideDiffCanvas(
         diffFile.displayPath.substringAfterLast('.', "text").lowercase()
     }
 
-    val rows = remember(diffFile.id, diffFile.hunks) {
-        diffFile.hunks.flatMap { DiffAndCodeParser.buildSideBySideRows(it) }
+    val preparedRows = remember(diffFile.id, diffFile.hunks, language, palette) {
+        diffFile.hunks.flatMap { hunk ->
+            DiffAndCodeParser.buildSideBySideRows(hunk).map { row ->
+                PreparedSideBySideRow(
+                    row = row,
+                    oldHighlighted = row.oldText?.let { CodeSyntaxHighlighter.highlight(it, language, palette) },
+                    newHighlighted = row.newText?.let { CodeSyntaxHighlighter.highlight(it, language, palette) }
+                )
+            }
+        }
     }
 
-    val leftHScroll = rememberScrollState()
-    val rightHScroll = rememberScrollState()
+    // Single outer horizontalScroll when wrap is OFF (never attach ScrollState per LazyColumn item)
+    val outerHorizontalScroll = rememberScrollState()
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = forgeColors.codeBackground,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, forgeColors.subtleBorder)
     ) {
-        Column {
-            // Pane column header
+        val innerModifier = if (softWrap) {
+            Modifier.fillMaxWidth()
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(outerHorizontalScroll)
+        }
+
+        Column(modifier = innerModifier) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .then(if (softWrap) Modifier.fillMaxWidth() else Modifier.width(720.dp))
                     .background(forgeColors.gutterBackground)
                     .padding(vertical = 6.dp, horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -254,18 +281,18 @@ fun SideBySideDiffCanvas(
             }
             HorizontalDivider(color = forgeColors.subtleBorder)
 
-            SelectionContainer {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
-                    itemsIndexed(rows) { _, row ->
-                        SideBySideDiffRowView(
-                            row = row,
-                            language = language,
-                            palette = palette,
-                            softWrap = softWrap,
-                            leftScroll = leftHScroll,
-                            rightScroll = rightHScroll
-                        )
-                    }
+            LazyColumn(
+                state = listState,
+                modifier = if (softWrap) Modifier.fillMaxWidth() else Modifier.width(720.dp)
+            ) {
+                itemsIndexed(
+                    items = preparedRows,
+                    key = { idx, _ -> idx }
+                ) { _, item ->
+                    SideBySideDiffRowView(
+                        item = item,
+                        softWrap = softWrap
+                    )
                 }
             }
         }
@@ -274,14 +301,11 @@ fun SideBySideDiffCanvas(
 
 @Composable
 private fun SideBySideDiffRowView(
-    row: SideBySideRow,
-    language: String,
-    palette: SyntaxPalette,
-    softWrap: Boolean,
-    leftScroll: androidx.compose.foundation.ScrollState,
-    rightScroll: androidx.compose.foundation.ScrollState
+    item: PreparedSideBySideRow,
+    softWrap: Boolean
 ) {
     val forgeColors = LocalForgeColors.current
+    val row = item.row
 
     if (row.type == SideBySideRowType.HUNK_HEADER) {
         Box(
@@ -311,20 +335,11 @@ private fun SideBySideDiffRowView(
         else -> Color.Transparent
     }
 
-    val oldHighlight = remember(row.oldText, language, palette) {
-        row.oldText?.let { CodeSyntaxHighlighter.highlight(it, language, palette) }
-    }
-    val newHighlight = remember(row.newText, language, palette) {
-        row.newText?.let { CodeSyntaxHighlighter.highlight(it, language, palette) }
-    }
-
     Row(modifier = Modifier.fillMaxWidth()) {
-        // Left (Old)
         Row(
             modifier = Modifier
                 .weight(1f)
                 .background(leftBg)
-                .then(if (softWrap) Modifier else Modifier.horizontalScroll(leftScroll))
                 .padding(vertical = 2.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.Top
         ) {
@@ -333,15 +348,16 @@ private fun SideBySideDiffRowView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 10.sp,
-                modifier = Modifier.width(30.dp)
+                modifier = Modifier.width(28.dp)
             )
-            if (oldHighlight != null) {
+            if (item.oldHighlighted != null) {
                 Text(
-                    text = oldHighlight,
+                    text = item.oldHighlighted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
-                    softWrap = softWrap
+                    softWrap = softWrap,
+                    maxLines = if (softWrap) Int.MAX_VALUE else 1
                 )
             }
         }
@@ -351,12 +367,10 @@ private fun SideBySideDiffRowView(
             modifier = Modifier.padding(vertical = 1.dp)
         )
 
-        // Right (New)
         Row(
             modifier = Modifier
                 .weight(1f)
                 .background(rightBg)
-                .then(if (softWrap) Modifier else Modifier.horizontalScroll(rightScroll))
                 .padding(vertical = 2.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.Top
         ) {
@@ -365,15 +379,16 @@ private fun SideBySideDiffRowView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 10.sp,
-                modifier = Modifier.width(30.dp)
+                modifier = Modifier.width(28.dp)
             )
-            if (newHighlight != null) {
+            if (item.newHighlighted != null) {
                 Text(
-                    text = newHighlight,
+                    text = item.newHighlighted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
-                    softWrap = softWrap
+                    softWrap = softWrap,
+                    maxLines = if (softWrap) Int.MAX_VALUE else 1
                 )
             }
         }
@@ -391,15 +406,17 @@ fun SyntaxHighlightedCodeCanvas(
 ) {
     val forgeColors = LocalForgeColors.current
     val palette = if (forgeColors.isDark) SyntaxPalette.Dark else SyntaxPalette.Light
-    val lines = remember(codeBlock.id, codeBlock.code) {
-        codeBlock.code.split('\n')
+    val highlightedLines = remember(codeBlock.id, codeBlock.code, palette) {
+        codeBlock.code.split('\n').map { lineText ->
+            CodeSyntaxHighlighter.highlight(lineText, codeBlock.language, palette)
+        }
     }
     val horizontalScroll = rememberScrollState()
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = forgeColors.codeBackground,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, forgeColors.subtleBorder)
     ) {
         Column {
@@ -435,7 +452,11 @@ fun SyntaxHighlightedCodeCanvas(
                         onClick = onCopy,
                         contentPadding = ButtonDefaults.ButtonWithIconContentPadding
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_copy),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
                         Spacer(Modifier.width(4.dp))
                         Text("Copy", style = MaterialTheme.typography.labelSmall)
                     }
@@ -453,44 +474,44 @@ fun SyntaxHighlightedCodeCanvas(
             }
             HorizontalDivider(color = forgeColors.subtleBorder)
 
-            SelectionContainer {
-                val listModifier = if (compactHeight) {
-                    Modifier
-                        .fillMaxWidth()
-                        .height((lines.size.coerceAtMost(20) * 20 + 16).dp.coerceAtLeast(100.dp))
-                } else {
-                    Modifier.fillMaxWidth()
-                }
-                LazyColumn(
-                    modifier = listModifier
-                        .then(if (softWrap) Modifier else Modifier.horizontalScroll(horizontalScroll))
-                        .padding(vertical = 6.dp)
-                ) {
-                    itemsIndexed(lines) { index, lineText ->
-                        val highlighted = remember(lineText, codeBlock.language, palette) {
-                            CodeSyntaxHighlighter.highlight(lineText, codeBlock.language, palette)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .then(if (softWrap) Modifier.fillMaxWidth() else Modifier.widthIn(min = 680.dp))
-                                .padding(horizontal = 8.dp, vertical = 1.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Text(
-                                text = (index + 1).toString(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                modifier = Modifier.width(36.dp)
-                            )
-                            Text(
-                                text = highlighted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                softWrap = softWrap
-                            )
-                        }
+            val listModifier = if (compactHeight) {
+                Modifier
+                    .fillMaxWidth()
+                    .height((highlightedLines.size.coerceAtMost(20) * 20 + 16).dp.coerceAtLeast(100.dp))
+            } else {
+                Modifier.fillMaxWidth()
+            }
+
+            LazyColumn(
+                modifier = listModifier
+                    .then(if (softWrap) Modifier else Modifier.horizontalScroll(horizontalScroll))
+                    .padding(vertical = 6.dp)
+            ) {
+                itemsIndexed(
+                    items = highlightedLines,
+                    key = { idx, _ -> idx }
+                ) { index, highlighted ->
+                    Row(
+                        modifier = Modifier
+                            .then(if (softWrap) Modifier.fillMaxWidth() else Modifier.widthIn(min = 680.dp))
+                            .padding(horizontal = 8.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = (index + 1).toString(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            modifier = Modifier.width(36.dp)
+                        )
+                        Text(
+                            text = highlighted,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            softWrap = softWrap,
+                            maxLines = if (softWrap) Int.MAX_VALUE else 1
+                        )
                     }
                 }
             }

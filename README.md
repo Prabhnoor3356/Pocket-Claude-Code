@@ -1,4 +1,4 @@
-# PocketForge (Pocket Claude Code)
+# Pocket Claude (Pocket Claude Code)
 
 A native Android AI coding workspace, mobile-first diff/code viewer, and GitHub workflow controller built in **Kotlin + Jetpack Compose**—engineered so heavy APK/project compilation runs in **GitHub Actions** rather than heating your phone.
 
@@ -42,8 +42,8 @@ A native Android AI coding workspace, mobile-first diff/code viewer, and GitHub 
 Every push/PR to `main` runs `testDebugUnitTest`, `lintDebug`, `assembleDebug`, and `assembleRelease` on GitHub Actions using Gradle `8.10.2`.
 Pushing a `v*` tag (or dispatching `main.yml` with `create_release: true`) automatically publishes a GitHub Release containing the Debug APK, Release APK, and source archives.
 
-- Download prebuilt APKs from the repository **Releases** section (`PocketForge-*-debug.apk` is debug-signed and ready to install directly on Android 8.0+ / API 26+).
-- To produce a signed release APK in CI, configure `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, and `SIGNING_KEY_PASSWORD` in repository secrets.
+- Download prebuilt APKs from the repository **Releases** section (`PocketClaude-*-release.apk` is R8-optimized and signed for direct installation on Android 8.0+ / API 26+).
+- To sign release APKs with your own production keystore in CI, configure `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, and `SIGNING_KEY_PASSWORD` in repository secrets (otherwise CI falls back cleanly to debug signing so the release APK stays directly installable).
 
 ## Security Principles
 

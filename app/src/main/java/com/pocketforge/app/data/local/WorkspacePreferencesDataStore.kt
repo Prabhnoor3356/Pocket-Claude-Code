@@ -45,7 +45,7 @@ class WorkspacePreferencesDataStore(context: Context) {
         DiffViewMode.entries.firstOrNull { it.name == raw } ?: DiffViewMode.UNIFIED
     }
 
-    val softWrapCode: Flow<Boolean> = dataStore.data.map { it[KEY_SOFT_WRAP] ?: false }
+    val softWrapCode: Flow<Boolean> = dataStore.data.map { it[KEY_SOFT_WRAP] ?: true }
 
     val autoPollActions: Flow<Boolean> = dataStore.data.map { it[KEY_AUTO_POLL_ACTIONS] ?: true }
 

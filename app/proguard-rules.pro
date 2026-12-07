@@ -27,6 +27,11 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
+# Room Database
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-dontwarn androidx.room.paging.**
+
 # OkHttp / Okio
 -dontwarn okhttp3.**
 -dontwarn okio.**
@@ -34,6 +39,10 @@
 -dontwarn org.conscrypt.**
 -keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
 
-# Security Crypto / Tink
+# Security Crypto & Google Tink (critical so EncryptedSharedPreferences never breaks under R8)
+-keep class androidx.security.crypto.** { *; }
+-keep class com.google.crypto.tink.** { *; }
+-keepclassmembers class * extends com.google.crypto.tink.shaded.protobuf.GeneratedMessageLite { *; }
 -dontwarn com.google.crypto.tink.**
 -dontwarn org.joda.time.**
+-dontwarn javax.naming.**

@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -39,23 +41,25 @@ class AiChatRepository(
 
     val activeSessionId: Flow<String?> = preferencesDataStore.activeSessionId
 
+    private val sessionInitMutex = Mutex()
+
     private val _streamingMessage = MutableStateFlow<ChatMessage?>(null)
     val streamingMessage: StateFlow<ChatMessage?> = _streamingMessage.asStateFlow()
 
     fun observeMessages(sessionId: String): Flow<List<ChatMessage>> =
         chatDao.observeMessages(sessionId).map { list -> list.map { it.toDomain() } }
 
-    suspend fun ensureDefaultSession(): ChatSession {
+    suspend fun ensureDefaultSession(): ChatSession = sessionInitMutex.withLock {
         val currentId = preferencesDataStore.activeSessionId.first()
         if (!currentId.isNullOrBlank()) {
-            chatDao.getSessionById(currentId)?.let { return it.toDomain() }
+            chatDao.getSessionById(currentId)?.let { return@withLock it.toDomain() }
         }
         val existing = chatDao.observeSessions().first().firstOrNull()
         if (existing != null) {
             preferencesDataStore.setActiveSessionId(existing.id)
-            return existing.toDomain()
+            return@withLock existing.toDomain()
         }
-        return createSession("Main Coding Session")
+        return@withLock createSession("Main Coding Session")
     }
 
     suspend fun createSession(
@@ -128,6 +132,7 @@ class AiChatRepository(
         allSkills: List<PromptSkill>,
         contextVariables: TemplateContextVariables
     ): Result<ChatMessage> {
+        vaultRepository.awaitReady()
         val settings = vaultRepository.budgetSettings.first()
         val budgetStatus = vaultRepository.getBudgetStatusSnapshot(settings)
         if (budgetStatus.isBlocked) {
@@ -188,6 +193,7 @@ class AiChatRepository(
         _streamingMessage.value = initialDraft
 
         var wasCancelled = false
+        var lastUiEmitMs = 0L
         try {
             aiStreamingClient.streamCompletion(
                 profile = profile,
@@ -199,15 +205,23 @@ class AiChatRepository(
                 when (event) {
                     is StreamEvent.DeltaText -> {
                         contentBuilder.append(event.text)
-                        _streamingMessage.value = _streamingMessage.value?.copy(
-                            content = contentBuilder.toString()
-                        )
+                        val nowMs = android.os.SystemClock.uptimeMillis()
+                        if (nowMs - lastUiEmitMs >= 50L) {
+                            lastUiEmitMs = nowMs
+                            _streamingMessage.value = _streamingMessage.value?.copy(
+                                content = contentBuilder.toString()
+                            )
+                        }
                     }
                     is StreamEvent.DeltaReasoning -> {
                         reasoningBuilder.append(event.text)
-                        _streamingMessage.value = _streamingMessage.value?.copy(
-                            reasoningContent = reasoningBuilder.toString()
-                        )
+                        val nowMs = android.os.SystemClock.uptimeMillis()
+                        if (nowMs - lastUiEmitMs >= 50L) {
+                            lastUiEmitMs = nowMs
+                            _streamingMessage.value = _streamingMessage.value?.copy(
+                                reasoningContent = reasoningBuilder.toString()
+                            )
+                        }
                     }
                     is StreamEvent.UsageReported -> {
                         reportedInputTokens = event.inputTokens
@@ -217,7 +231,12 @@ class AiChatRepository(
                     is StreamEvent.Failure -> {
                         streamErrorMessage = event.message
                     }
-                    is StreamEvent.Completed -> Unit
+                    is StreamEvent.Completed -> {
+                        _streamingMessage.value = _streamingMessage.value?.copy(
+                            content = contentBuilder.toString(),
+                            reasoningContent = reasoningBuilder.toString().takeIf { it.isNotBlank() }
+                        )
+                    }
                 }
             }
         } catch (ce: CancellationException) {
