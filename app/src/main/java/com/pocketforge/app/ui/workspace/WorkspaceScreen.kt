@@ -275,8 +275,9 @@ fun WorkspaceScreen(
             AssistChip(
                 onClick = onNavigateToGitHub,
                 label = {
-                    val label = if (uiState.activeRepo != null) {
-                        "${uiState.activeRepo.name}@${uiState.activeBranch ?: uiState.activeRepo.defaultBranch}" +
+                    val repo = uiState.activeRepo
+                    val label = if (repo != null) {
+                        "${repo.name}@${uiState.activeBranch ?: repo.defaultBranch}" +
                             if (uiState.stagedChangesCount > 0) " (${uiState.stagedChangesCount} staged)" else ""
                     } else {
                         "Connect GitHub Repo"

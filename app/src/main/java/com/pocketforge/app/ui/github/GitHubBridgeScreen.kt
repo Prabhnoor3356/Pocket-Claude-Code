@@ -335,6 +335,7 @@ private fun ReposAndFilesPane(
                 }
             }
         } else {
+            val activeRepo = uiState.activeRepo
             // Active repo toolbar: Switch repo + Branch picker + Compare vs Default
             Row(
                 modifier = Modifier
@@ -353,7 +354,7 @@ private fun ReposAndFilesPane(
                 }
 
                 Text(
-                    text = uiState.activeRepo.name,
+                    text = activeRepo.name,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -365,7 +366,7 @@ private fun ReposAndFilesPane(
                     ) {
                         Icon(Icons.Rounded.AccountTree, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(uiState.activeBranch ?: uiState.activeRepo.defaultBranch, style = MaterialTheme.typography.labelSmall)
+                        Text(uiState.activeBranch ?: activeRepo.defaultBranch, style = MaterialTheme.typography.labelSmall)
                         Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                     DropdownMenu(
@@ -384,15 +385,15 @@ private fun ReposAndFilesPane(
                     }
                 }
 
-                val currentBranch = uiState.activeBranch ?: uiState.activeRepo.defaultBranch
-                if (currentBranch != uiState.activeRepo.defaultBranch) {
+                val currentBranch = uiState.activeBranch ?: activeRepo.defaultBranch
+                if (currentBranch != activeRepo.defaultBranch) {
                     OutlinedButton(
                         onClick = { viewModel.compareBranchWithDefault(currentBranch, onNavigateToDiffs) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Rounded.Difference, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Compare vs ${uiState.activeRepo.defaultBranch}", style = MaterialTheme.typography.labelSmall)
+                        Text("Compare vs ${activeRepo.defaultBranch}", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -408,7 +409,7 @@ private fun ReposAndFilesPane(
                     uiState.repositories.take(12).forEach { r ->
                         Surface(
                             onClick = { viewModel.selectRepository(r) },
-                            color = if (r.fullName == uiState.activeRepo.fullName) {
+                            color = if (r.fullName == activeRepo.fullName) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant
@@ -782,11 +783,12 @@ private fun ActionsWorkflowsPane(
                 }
             )
         }
+        }
     }
 
     dispatchWorkflow?.let { wf ->
         var branchRef by remember(wf.id) {
-            mutableStateOf(uiState.activeBranch ?: uiState.activeRepo.defaultBranch)
+            mutableStateOf(uiState.activeBranch ?: uiState.activeRepo?.defaultBranch ?: "main")
         }
         var inputsRaw by remember(wf.id) { mutableStateOf("") }
 
